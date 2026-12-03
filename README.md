@@ -1,16 +1,3 @@
----
-title: Priorización de ingresantes
-emoji: 🎓
-colorFrom: blue
-colorTo: indigo
-sdk: gradio
-sdk_version: 6.33.0
-python_version: "3.12"
-app_file: app.py
-pinned: false
-short_description: Prioriza a ingresantes en riesgo académico para tutoría
----
-
 # Sistema de priorización temprana de ingresantes en riesgo académico
 
 Proyecto del curso de Machine Learning · Universidad Privada Antenor Orrego.
@@ -23,7 +10,13 @@ alta, el siguiente 10 % prioridad media y el siguiente 20 % queda en vigilancia.
 > **Prototipo académico.** El modelo se entrenó con una encuesta **simulada**, calibrada con estudios publicados.
 > No se ha validado con estudiantes reales y no debe usarse para tomar decisiones sobre personas reales.
 
-**Demo en línea:** https://huggingface.co/spaces/USUARIO_HF/priorizacion-ingresantes
+## Probar en línea
+
+**https://edwbryan.github.io/desempeno-academico/**
+
+No hay que instalar nada: llenas el formulario y la página responde si el estudiante necesita tutoría, con qué
+prioridad, a qué servicios derivarlo y por qué. También prioriza una cohorte completa desde un archivo CSV.
+El cálculo se hace en tu navegador, así que los datos no se envían a ningún servidor.
 
 ![Interfaz web](docs/interfaz.png)
 
@@ -39,9 +32,24 @@ alta, el siguiente 10 % prioridad media y el siguiente 20 % queda en vigilancia.
 El análisis de sensibilidad (anexo 13.8 del informe) muestra que, si la realidad es menos predecible que la
 simulación, la captura baja a entre 36 % y 39 %.
 
-## 1. Usar la interfaz web en tu computadora
+## 1. La página en línea y cómo se verificó
 
-Necesitas Python 3.11 o más reciente.
+La página (`index.html`) repite en JavaScript el cálculo del modelo guardado. Como el modelo es lineal, basta con
+exportar los parámetros del preprocesamiento, los coeficientes y los errores de referencia a `web/modelo_datos.js`;
+`web/modelo.js` hace las mismas cuentas que `despliegue/servicio/`. Con los 1 500 estudiantes de la cohorte de
+evaluación da **exactamente** las mismas probabilidades y niveles que el notebook:
+
+```bash
+node web/verificar.js
+```
+
+Si se vuelve a entrenar el modelo, hay que exportarlo de nuevo con `python web/exportar_modelo.py` y repetir la
+verificación. Para abrir la página en tu computadora sin internet:
+`python -m http.server` en la carpeta del repositorio y luego http://127.0.0.1:8000.
+
+## 2. Usar la interfaz en Python (Gradio)
+
+La misma interfaz existe en Python (`app.py`), con las funciones del servicio. Necesitas Python 3.11 o más reciente.
 
 ```bash
 git clone https://github.com/EdwBryan/desempeno-academico.git
@@ -64,7 +72,7 @@ La interfaz tiene tres pestañas:
   descargar. El botón «Usar la cohorte de ejemplo» carga los 1 500 ingresantes simulados de la evaluación.
 - **Cómo funciona:** explicación del modelo y sus límites.
 
-## 2. Usar la API (FastAPI)
+## 3. Usar la API (FastAPI)
 
 ```bash
 cd despliegue
@@ -80,7 +88,7 @@ La documentación interactiva queda en http://127.0.0.1:8000/docs. Puntos de acc
 | POST | `/estudiante` | Evalúa a un estudiante; su puesto se estima frente a la cohorte de desarrollo |
 | POST | `/priorizar` | Evalúa una cohorte completa y reparte los niveles por cupos |
 
-## 3. Ejecutar las pruebas
+## 4. Ejecutar las pruebas
 
 ```bash
 cd despliegue
@@ -91,7 +99,7 @@ Son 10 pruebas (sección 9.5 del informe): equivalencia exacta con el notebook, 
 faltantes, valores imposibles, entradas inválidas, bandera de cuidado, cohortes pequeñas, latencia y procedencias
 desconocidas.
 
-## 4. Reproducir el entrenamiento
+## 5. Reproducir el entrenamiento
 
 Abre `desempeno_academico_v8.ipynb` en Google Colab y ejecuta todas las celdas. El notebook genera la encuesta
 simulada (`encuesta_desempeno_academico.csv`), entrena y evalúa los modelos, guarda el sistema
@@ -104,8 +112,10 @@ puede omitir.
 ```
 desempeno-academico/
 ├── README.md                          Este archivo
-├── app.py                             Interfaz web (Gradio)
-├── requirements.txt                   Paquetes de la interfaz
+├── index.html                         Página en línea (GitHub Pages)
+├── web/                               modelo.js, modelo_datos.js, exportar_modelo.py, verificar.js
+├── app.py                             Interfaz en Python (Gradio)
+├── requirements.txt                   Paquetes de la interfaz en Python
 ├── desempeno_academico_v8.ipynb       Notebook completo, con el anexo 13.8
 ├── encuesta_desempeno_academico.csv   Encuesta simulada (la genera la sección 3.2)
 ├── sistema_priorizacion.joblib        Modelo, errores de referencia y capacidad (secciones 6.5 y 9.3)
@@ -119,8 +129,9 @@ desempeno-academico/
     └── tests/test_servicio.py         10 pruebas
 ```
 
-La interfaz (`app.py`) no repite la lógica del modelo: importa las mismas funciones de `despliegue/servicio/` que
-usan la API y el notebook.
+La interfaz en Python (`app.py`) no repite la lógica del modelo: importa las mismas funciones de
+`despliegue/servicio/` que usan la API y el notebook. La página en línea sí la repite en JavaScript, y
+`web/verificar.js` comprueba que coincida.
 
 ## Formato del CSV de una cohorte
 
@@ -153,7 +164,8 @@ entrevista.
 ## Ética y privacidad
 
 - La decisión final siempre es del equipo de tutoría; el sistema solo ordena y sugiere.
-- La interfaz no guarda los datos que se ingresan. Los archivos subidos se borran del servidor en menos de dos horas.
+- La página en línea hace el cálculo en el navegador: los datos y los archivos que se abren no se envían a ningún
+  servidor. La interfaz en Python no guarda los datos, y los archivos subidos se borran en menos de dos horas.
 - Con datos reales, el tratamiento debe cumplir la Ley N.° 29733 de Protección de Datos Personales y su reglamento
   (sección 11 del informe).
 

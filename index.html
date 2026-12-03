@@ -1,0 +1,490 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Priorización de ingresantes</title>
+<meta name="description" content="Sistema de priorización temprana de ingresantes en riesgo académico: estima el riesgo de desaprobar el primer ciclo y si el estudiante necesita tutoría.">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%232457c5'/%3E%3Cpath d='M6 13l10-5 10 5-10 5z' fill='white'/%3E%3Cpath d='M10 15.5v5c2 2 10 2 12 0v-5l-6 3z' fill='white'/%3E%3C/svg%3E">
+<style>
+:root {
+  --fondo: #f5f6f8; --panel: #ffffff; --texto: #1d232b; --suave: #5b6470; --borde: #d8dde4; --campo: #ffffff;
+  --acento: #2457c5; --acento-texto: #ffffff; --acento-suave: #e8eefb;
+  --alto: #c0392b; --medio: #d9822b; --vigilancia: #b8901c; --ninguna: #2e8b57;
+  --riesgo: #c0392b; --protege: #2e8b57; --pista: #e6e9ee;
+  --aviso-fondo: #fdf3e3; --aviso-borde: #c27c0e; --cuidado-fondo: #fbe9e7;
+  --sombra: 0 1px 2px rgba(16, 24, 40, .06);
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --fondo: #0f1318; --panel: #171c23; --texto: #e6e9ee; --suave: #9aa4b1; --borde: #2c343e; --campo: #11161c;
+    --acento: #7aa2ff; --acento-texto: #0f1318; --acento-suave: #1c2740;
+    --alto: #ef6b5b; --medio: #f0a24f; --vigilancia: #e2c046; --ninguna: #4fbf85;
+    --riesgo: #ef6b5b; --protege: #4fbf85; --pista: #262d36;
+    --aviso-fondo: #2a2112; --aviso-borde: #d39a3a; --cuidado-fondo: #3a1f1c;
+    --sombra: none;
+  }
+}
+* { box-sizing: border-box; }
+html { -webkit-text-size-adjust: 100%; }
+body { margin: 0; background: var(--fondo); color: var(--texto);
+  font: 15px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif; }
+.contenedor { max-width: 1180px; margin: 0 auto; padding: 20px 16px 40px; }
+h1 { font-size: 1.65rem; line-height: 1.2; margin: 0 0 6px; }
+h2 { font-size: 1.15rem; margin: 0 0 10px; }
+h3 { font-size: 1rem; margin: 16px 0 8px; }
+p { margin: 0 0 10px; }
+a { color: var(--acento); }
+.lead { color: var(--suave); margin-bottom: 14px; }
+.aviso { border-left: 4px solid var(--aviso-borde); background: var(--aviso-fondo); padding: 10px 14px; border-radius: 6px; margin-bottom: 18px; }
+.pestanas { display: flex; gap: 4px; border-bottom: 1px solid var(--borde); margin-bottom: 18px; overflow-x: auto; }
+.pestanas button { background: none; border: 0; border-bottom: 3px solid transparent; color: var(--suave); font: inherit;
+  font-weight: 600; padding: 8px 12px; cursor: pointer; white-space: nowrap; }
+.pestanas button[aria-selected="true"] { color: var(--acento); border-bottom-color: var(--acento); }
+.rejilla { display: grid; gap: 18px; }
+@media (min-width: 900px) {
+  .rejilla { grid-template-columns: minmax(0, 3fr) minmax(0, 2.2fr); align-items: start; }
+  #resultado { position: sticky; top: 12px; max-height: calc(100vh - 24px); overflow-y: auto; }
+}
+.panel { background: var(--panel); border: 1px solid var(--borde); border-radius: 10px; padding: 16px; box-shadow: var(--sombra); }
+fieldset { border: 1px solid var(--borde); border-radius: 10px; padding: 12px 14px 4px; margin: 0 0 14px; background: var(--panel); }
+legend { font-weight: 700; padding: 0 6px; }
+.campos { display: grid; gap: 4px 16px; }
+@media (min-width: 560px) { .campos { grid-template-columns: 1fr 1fr; } }
+.campo { margin-bottom: 12px; min-width: 0; }
+.campo.ancho { grid-column: 1 / -1; }
+.campo > label, .campo > .etiqueta { display: flex; justify-content: space-between; gap: 8px; font-weight: 600; font-size: .92rem; margin-bottom: 4px; }
+.campo output { font-variant-numeric: tabular-nums; color: var(--acento); font-weight: 700; }
+.ayuda { color: var(--suave); font-size: .82rem; font-weight: 400; }
+input[type=number], select { width: 100%; padding: 8px 10px; border: 1px solid var(--borde); border-radius: 7px;
+  background: var(--campo); color: var(--texto); font: inherit; }
+input[type=range] { width: 100%; accent-color: var(--acento); }
+.casillas { display: flex; flex-wrap: wrap; gap: 6px 18px; }
+.casilla { display: flex; gap: 8px; align-items: flex-start; font-size: .92rem; cursor: pointer; }
+.casilla input { margin-top: 3px; accent-color: var(--acento); }
+.opciones { display: flex; gap: 8px; flex-wrap: wrap; }
+.opciones label { border: 1px solid var(--borde); border-radius: 7px; padding: 6px 12px; cursor: pointer; font-weight: 500; font-size: .92rem; }
+.opciones input { accent-color: var(--acento); margin-right: 6px; }
+.ejemplos { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 14px; align-items: center; }
+.ejemplos span { color: var(--suave); font-size: .9rem; }
+button.boton, a.boton { display: inline-flex; align-items: center; justify-content: center; gap: 6px; border: 1px solid var(--borde);
+  background: var(--panel); color: var(--texto); font: inherit; font-weight: 600; font-size: .9rem; padding: 7px 12px;
+  border-radius: 7px; cursor: pointer; text-decoration: none; }
+button.boton:hover, a.boton:hover { border-color: var(--acento); }
+.boton.principal { background: var(--acento); border-color: var(--acento); color: var(--acento-texto); }
+.tarjeta { border-left: 8px solid var(--borde); }
+.tarjeta.nivel-alta { border-left-color: var(--alto); } .tarjeta.nivel-media { border-left-color: var(--medio); }
+.tarjeta.nivel-vigilancia { border-left-color: var(--vigilancia); } .tarjeta.nivel-ninguna { border-left-color: var(--ninguna); }
+.veredicto { font-size: 1.55rem; font-weight: 750; line-height: 1.2; }
+.subtitulo { color: var(--suave); margin: 2px 0 12px; }
+.barra { height: 10px; border-radius: 5px; background: var(--pista); overflow: hidden; margin-bottom: 14px; }
+.barra div { height: 100%; background: var(--texto); opacity: .7; }
+.cifras { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 12px; margin-bottom: 12px; }
+.num { display: block; font-size: 1.3rem; font-weight: 750; font-variant-numeric: tabular-nums; }
+.etq { font-size: .82rem; color: var(--suave); }
+.accion { font-weight: 650; }
+.cuidado { margin-top: 10px; padding: 8px 10px; border-radius: 6px; background: var(--cuidado-fondo); }
+#resultado .panel + .panel { margin-top: 14px; }
+.ficha ul { margin: 4px 0 10px; padding-left: 20px; }
+.ficha li { margin-bottom: 3px; }
+.nota { color: var(--suave); font-size: .84rem; }
+.factor { display: grid; grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr) 3.4em; gap: 8px; align-items: center; margin: 5px 0; font-size: .9rem; }
+.pista { height: 9px; border-radius: 4px; background: var(--pista); overflow: hidden; }
+.pista .neg { height: 100%; background: var(--riesgo); } .pista .pos { height: 100%; background: var(--protege); }
+.valor { text-align: right; font-variant-numeric: tabular-nums; }
+.carga { display: grid; gap: 12px; margin-bottom: 14px; }
+@media (min-width: 760px) { .carga { grid-template-columns: 1.2fr 1fr; align-items: start; } }
+.botones { display: flex; flex-direction: column; gap: 8px; }
+.archivo { border: 2px dashed var(--borde); border-radius: 10px; padding: 18px; text-align: center; }
+.archivo input { max-width: 100%; }
+.tabla { overflow: auto; max-height: 520px; border: 1px solid var(--borde); border-radius: 10px; background: var(--panel); }
+table { border-collapse: collapse; width: 100%; font-size: .88rem; }
+th, td { padding: 7px 10px; text-align: left; border-bottom: 1px solid var(--borde); vertical-align: top; }
+th { position: sticky; top: 0; background: var(--acento-suave); z-index: 1; white-space: nowrap; }
+td.n { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.etiqueta-nivel { display: inline-block; padding: 1px 8px; border-radius: 999px; font-weight: 700; font-size: .8rem; color: #fff; }
+.n3 { background: var(--alto); } .n2 { background: var(--medio); } .n1 { background: var(--vigilancia); } .n0 { background: var(--ninguna); }
+@media (prefers-color-scheme: dark) { .etiqueta-nivel { color: #0f1318; } }
+.error { border-left: 4px solid var(--alto); background: var(--cuidado-fondo); padding: 10px 14px; border-radius: 6px; margin: 10px 0; }
+.como table { margin: 8px 0 14px; }
+.como td, .como th { border: 1px solid var(--borde); }
+.como th { position: static; }
+.como ul { padding-left: 20px; }
+footer { margin-top: 28px; color: var(--suave); font-size: .85rem; }
+[hidden] { display: none !important; }
+:focus-visible { outline: 2px solid var(--acento); outline-offset: 2px; }
+</style>
+</head>
+<body>
+<div class="contenedor">
+  <header>
+    <h1>Priorización temprana de ingresantes en riesgo académico</h1>
+    <p class="lead">Ingresa los datos de un estudiante en la semana 4 del primer ciclo y el sistema estima su riesgo de desaprobar y si necesita tutoría.</p>
+    <div class="aviso"><strong>Prototipo académico.</strong> El modelo se entrenó con una encuesta <strong>simulada</strong>, calibrada con estudios
+      publicados; no se ha validado con estudiantes reales y no debe usarse para decidir sobre personas reales. Todo el cálculo ocurre
+      en tu navegador: lo que ingresas y los archivos que abras no se envían a ningún servidor.</div>
+  </header>
+
+  <div class="pestanas" role="tablist" aria-label="Secciones">
+    <button role="tab" id="t-estudiante" aria-controls="p-estudiante" aria-selected="true">Un estudiante</button>
+    <button role="tab" id="t-cohorte" aria-controls="p-cohorte" aria-selected="false" tabindex="-1">Una cohorte (CSV)</button>
+    <button role="tab" id="t-como" aria-controls="p-como" aria-selected="false" tabindex="-1">Cómo funciona</button>
+  </div>
+
+  <main>
+    <section id="p-estudiante" role="tabpanel" aria-labelledby="t-estudiante">
+      <div class="rejilla">
+        <form id="formulario" autocomplete="off">
+          <div class="ejemplos">
+            <span>Ejemplos:</span>
+            <button type="button" class="boton" data-ejemplo="bajo">Riesgo bajo</button>
+            <button type="button" class="boton" data-ejemplo="medio">Riesgo medio</button>
+            <button type="button" class="boton" data-ejemplo="alto">Riesgo alto</button>
+          </div>
+
+          <fieldset>
+            <legend>1. Datos generales</legend>
+            <div class="campos">
+              <div class="campo"><label for="edad">Edad</label><input type="number" id="edad" name="edad" min="16" max="60" step="1" value="18"></div>
+              <div class="campo"><span class="etiqueta">Sexo</span>
+                <div class="opciones">
+                  <label><input type="radio" name="sexo" value="Femenino" checked>Femenino</label>
+                  <label><input type="radio" name="sexo" value="Masculino">Masculino</label>
+                </div></div>
+              <div class="campo"><label for="lugar_procedencia">Lugar de procedencia</label><select id="lugar_procedencia" name="lugar_procedencia"></select></div>
+              <div class="campo"><label for="facultad">Facultad</label><select id="facultad" name="facultad"></select></div>
+            </div>
+          </fieldset>
+
+          <fieldset>
+            <legend>2. Familia, economía y traslado</legend>
+            <div class="campos">
+              <div class="campo"><label for="nivel_socioeconomico">Nivel socioeconómico</label><select id="nivel_socioeconomico" name="nivel_socioeconomico" aria-describedby="ayuda-nse"></select><span class="ayuda" id="ayuda-nse">A es el más alto; E, el más bajo</span></div>
+              <div class="campo"><label for="financiamiento">¿Cómo financia sus estudios?</label><select id="financiamiento" name="financiamiento"></select></div>
+              <div class="campo"><label for="vive_con">¿Con quién vive?</label><select id="vive_con" name="vive_con"></select></div>
+              <div class="campo"><label for="num_convivientes">¿Con cuántas personas vive?</label><input type="number" id="num_convivientes" name="num_convivientes" min="0" max="15" step="1" value="4"></div>
+              <div class="campo ancho"><div class="casillas">
+                <label class="casilla"><input type="checkbox" name="primera_generacion">Primera generación de su familia en la universidad</label>
+                <label class="casilla"><input type="checkbox" name="tiene_pareja">Tiene pareja</label>
+                <label class="casilla"><input type="checkbox" name="tiene_hijos">Tiene hijos</label>
+              </div></div>
+              <div class="campo ancho"><label for="horas_trabajo_sem">Horas de trabajo por semana <output for="horas_trabajo_sem"></output></label><input type="range" id="horas_trabajo_sem" name="horas_trabajo_sem" min="0" max="60" step="1" value="0"></div>
+              <div class="campo ancho"><label for="tiempo_traslado_min">Minutos de traslado a la universidad <output for="tiempo_traslado_min"></output></label><input type="range" id="tiempo_traslado_min" name="tiempo_traslado_min" min="5" max="120" step="5" value="30"></div>
+              <div class="campo ancho"><div class="casillas">
+                <label class="casilla"><input type="checkbox" name="transporte_propio">Tiene transporte propio</label>
+                <label class="casilla"><input type="checkbox" name="acceso_internet" checked>Tiene internet en casa</label>
+              </div></div>
+            </div>
+          </fieldset>
+
+          <fieldset>
+            <legend>3. Estudios y bienestar</legend>
+            <div class="campos">
+              <div class="campo"><label for="promedio_secundaria">Promedio de secundaria <span class="ayuda">0 a 20</span></label><input type="number" id="promedio_secundaria" name="promedio_secundaria" min="0" max="20" step="0.1" value="14.5"></div>
+              <div class="campo"><label for="nota_admision">Nota del examen de admisión <span class="ayuda">0 a 20</span></label><input type="number" id="nota_admision" name="nota_admision" min="0" max="20" step="0.1" value="13"></div>
+              <div class="campo ancho"><label for="sesiones">Clases a las que asistió en las primeras 4 semanas <output for="sesiones"></output></label><input type="range" id="sesiones" name="sesiones" min="0" max="16" step="1" value="15"></div>
+              <div class="campo ancho"><label for="convencimiento_carrera">¿Qué tan convencido está de su carrera? <output for="convencimiento_carrera"></output></label><input type="range" id="convencimiento_carrera" name="convencimiento_carrera" min="1" max="5" step="1" value="4"></div>
+              <div class="campo ancho"><label for="horas_estudio_sem">Horas de estudio por semana, fuera de clase <output for="horas_estudio_sem"></output></label><input type="range" id="horas_estudio_sem" name="horas_estudio_sem" min="0" max="70" step="1" value="15"></div>
+              <div class="campo ancho"><label for="horas_sueno">Horas de sueño por noche <output for="horas_sueno"></output></label><input type="range" id="horas_sueno" name="horas_sueno" min="3" max="12" step="0.5" value="7"></div>
+              <div class="campo ancho"><label for="nivel_felicidad">Nivel de felicidad <output for="nivel_felicidad"></output></label><input type="range" id="nivel_felicidad" name="nivel_felicidad" min="1" max="10" step="1" value="7"></div>
+            </div>
+          </fieldset>
+          <p class="nota">El resultado se actualiza al cambiar cualquier dato. Si dejas vacío un número, el sistema lo trata como dato faltante, igual que el servicio.</p>
+        </form>
+
+        <aside id="resultado" aria-live="polite"></aside>
+      </div>
+    </section>
+
+    <section id="p-cohorte" role="tabpanel" aria-labelledby="t-cohorte" hidden>
+      <p>Sube la tabla de la semana 4 con <strong>una fila por estudiante</strong> y las mismas columnas que la plantilla (la columna <code>id</code> es opcional).
+        El sistema ordena a toda la cohorte y reparte los cupos de tutoría.</p>
+      <div class="carga">
+        <div class="archivo">
+          <label for="archivo"><strong>Archivo CSV</strong></label><br>
+          <input type="file" id="archivo" accept=".csv,text/csv">
+          <p class="nota" id="nombre-archivo"></p>
+        </div>
+        <div class="botones">
+          <button type="button" class="boton principal" id="usar-ejemplo">Usar la cohorte de ejemplo (1 500 ingresantes simulados)</button>
+          <a class="boton" href="despliegue/cohorte_eval_cruda.csv" download="plantilla_cohorte.csv">Descargar la plantilla (la misma cohorte de ejemplo)</a>
+        </div>
+      </div>
+      <div id="resumen-cohorte"></div>
+      <div id="contenedor-tabla" hidden>
+        <p><button type="button" class="boton" id="descargar">Descargar resultados (CSV)</button></p>
+        <div class="tabla"><table>
+          <thead><tr><th>Puesto</th><th>ID</th><th>Riesgo</th><th>Nivel</th><th>¿Tutoría?</th><th>Derivar o informar</th><th>Cuidado</th></tr></thead>
+          <tbody id="filas"></tbody>
+        </table></div>
+      </div>
+    </section>
+
+    <section id="p-como" class="como" role="tabpanel" aria-labelledby="t-como" hidden>
+      <div class="panel">
+        <h2>Qué hace</h2>
+        <p>En la semana 4 del primer ciclo, el sistema estima la <strong>probabilidad de que cada ingresante desapruebe</strong> el ciclo
+          (promedio menor que 10.5) a partir de la encuesta de ingreso, los datos de admisión y la asistencia de las primeras cuatro semanas.
+          Ordena a la cohorte de mayor a menor riesgo y reparte los cupos de tutoría:</p>
+        <table id="tabla-niveles"><thead><tr><th>Nivel</th><th>Parte de la cohorte</th><th>Acción</th></tr></thead><tbody></tbody></table>
+        <p>Los niveles 3 y 2, el 20 % de la cohorte, reciben tutoría. Además, unas reglas simples detectan necesidades concretas (académica,
+          vocacional, económica, de adaptación o emocional) y sugieren a qué servicio derivar. <strong>La decisión final siempre es del equipo de tutoría.</strong></p>
+
+        <h2>El modelo</h2>
+        <ul>
+          <li>Regresión <strong>Elastic Net</strong> que predice el promedio del primer ciclo. La probabilidad de desaprobar sale de comparar esa
+            predicción con los errores que el modelo cometió en validación cruzada (fuera de pliegue).</li>
+          <li>En la cohorte de evaluación simulada desaprueban 192 de 1 500. Con 300 cupos (el 20 %), elegir al azar alcanzaría a unos 38 (20 %);
+            ordenar por el promedio de secundaria, a 71 (37.0 %); y este sistema, a <strong>97 (50.5 %)</strong>, 2.5 veces más que el azar.</li>
+          <li>El análisis de sensibilidad (anexo 13.8 del informe) muestra que, si la realidad es menos predecible que la simulación, la captura
+            baja a entre 36 % y 39 %. Antes de usarlo con estudiantes reales hay que validarlo con la encuesta piloto.</li>
+        </ul>
+
+        <h2>Esta página</h2>
+        <p>La página repite en JavaScript el cálculo del modelo guardado (<code>sistema_priorizacion.joblib</code>): el preprocesamiento, los
+          coeficientes y los errores de referencia se exportan a un archivo, y el navegador hace las cuentas. Se comprobó que con los 1 500
+          estudiantes de la cohorte de evaluación da las mismas probabilidades, niveles y fichas que el notebook y la API en Python. Por eso
+          no necesita servidor y los datos no salen de tu computador. El servicio cognitivo de la sección 9.6 (análisis de la pregunta
+          abierta) no se incluye, porque necesita un modelo de lenguaje.</p>
+        <p id="version-modelo" class="nota"></p>
+      </div>
+    </section>
+  </main>
+
+  <footer>
+    Proyecto del curso de Machine Learning · Universidad Privada Antenor Orrego ·
+    <a href="https://github.com/EdwBryan/desempeno-academico">Código, notebook e informe en GitHub</a>
+  </footer>
+</div>
+
+<script src="web/modelo_datos.js"></script>
+<script src="web/modelo.js"></script>
+<script>
+(function () {
+  "use strict";
+  const P = window.Priorizacion, M = window.MODELO_DATOS, sistema = P.crearSistema(M);
+  const $ = (s) => document.querySelector(s);
+  const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+  const SESIONES = 16;
+  const OPCIONES = {
+    lugar_procedencia: P.PROCEDENCIAS,
+    facultad: ["Ingeniería", "Ciencias de la Salud", "Ciencias Económicas", "Derecho y Ciencias Políticas", "Educación y Humanidades", "Arquitectura y Urbanismo"],
+    nivel_socioeconomico: ["A", "B", "C", "D", "E"],
+    financiamiento: ["Solo familia", "Familia y trabajo", "Beca", "Crédito u otro"],
+    vive_con: ["Familia", "Solo", "Compañeros", "Pareja"],
+  };
+  const INICIAL = { lugar_procedencia: "Trujillo", facultad: "Ingeniería", nivel_socioeconomico: "C", financiamiento: "Solo familia", vive_con: "Familia" };
+  const VEREDICTO = {
+    3: ["Sí: necesita tutoría", "Prioridad alta", "alta"], 2: ["Sí: necesita tutoría", "Prioridad media", "media"],
+    1: ["Por ahora no: en vigilancia", "Seguimiento ligero", "vigilancia"], 0: ["No necesita tutoría académica", "Sin acción académica", "ninguna"],
+  };
+  const NOMBRES = {
+    edad: "Edad", sexo: "Sexo", lugar_procedencia: "Procedencia", facultad: "Facultad", nivel_socioeconomico: "Nivel socioeconómico",
+    primera_generacion: "Primera generación universitaria", financiamiento: "Financiamiento", vive_con: "Con quién vive",
+    num_convivientes: "Personas con las que vive", tiene_pareja: "Tiene pareja", tiene_hijos: "Tiene hijos", situacion_laboral: "Situación laboral",
+    horas_trabajo_sem: "Horas de trabajo por semana", transporte_propio: "Transporte propio", tiempo_traslado_min: "Tiempo de traslado",
+    acceso_internet: "Internet en casa", promedio_secundaria: "Promedio de secundaria", nota_admision: "Nota de admisión",
+    convencimiento_carrera: "Convencimiento con la carrera", horas_estudio_sem: "Horas de estudio por semana", horas_sueno: "Horas de sueño",
+    nivel_felicidad: "Nivel de felicidad", asistencia_4sem_pct: "Asistencia de las primeras 4 semanas",
+  };
+  // Mismo orden que los ejemplos de app.py
+  const CAMPOS_EJEMPLO = ["edad", "sexo", "lugar_procedencia", "facultad", "nivel_socioeconomico", "primera_generacion", "financiamiento",
+    "vive_con", "num_convivientes", "tiene_pareja", "tiene_hijos", "horas_trabajo_sem", "transporte_propio", "tiempo_traslado_min",
+    "acceso_internet", "promedio_secundaria", "nota_admision", "convencimiento_carrera", "horas_estudio_sem", "horas_sueno",
+    "nivel_felicidad", "sesiones"];
+  const EJEMPLOS = {
+    bajo: [19, "Femenino", "Trujillo", "Ingeniería", "C", false, "Solo familia", "Familia", 4, false, false, 0, false, 30, true, 15.0, 13.0, 4, 15, 7.0, 7, 15],
+    medio: [19, "Femenino", "Trujillo", "Ciencias de la Salud", "C", true, "Familia y trabajo", "Familia", 5, false, false, 12, false, 50, true, 13.2, 11.5, 3, 9, 6.0, 6, 13],
+    alto: [18, "Masculino", "Cajamarca", "Ingeniería", "D", true, "Familia y trabajo", "Solo", 0, false, false, 24, false, 45, false, 12.4, 10.6, 2, 6, 5.0, 5, 11],
+  };
+  const form = $("#formulario");
+
+  // ------------------------------------------------------------ pestañas
+  const pestanas = [...document.querySelectorAll('[role="tab"]')];
+  function mostrar(boton) {
+    pestanas.forEach((b) => {
+      const activa = b === boton;
+      b.setAttribute("aria-selected", activa); b.tabIndex = activa ? 0 : -1;
+      document.getElementById(b.getAttribute("aria-controls")).hidden = !activa;
+    });
+  }
+  pestanas.forEach((b, i) => {
+    b.addEventListener("click", () => mostrar(b));
+    b.addEventListener("keydown", (e) => {
+      if (e.key !== "ArrowRight" && e.key !== "ArrowLeft") return;
+      const otra = pestanas[(i + (e.key === "ArrowRight" ? 1 : pestanas.length - 1)) % pestanas.length];
+      mostrar(otra); otra.focus();
+    });
+  });
+
+  // ------------------------------------------------------------ formulario
+  for (const [id, lista] of Object.entries(OPCIONES)) {
+    form.elements[id].innerHTML = lista.map((v) => `<option${v === INICIAL[id] ? " selected" : ""}>${esc(v)}</option>`).join("");
+  }
+  const TEXTO_RANGO = {
+    horas_trabajo_sem: (v) => `${v} h`, tiempo_traslado_min: (v) => `${v} min`, sesiones: (v) => `${v} de ${SESIONES}`,
+    convencimiento_carrera: (v) => `${v} de 5`, horas_estudio_sem: (v) => `${v} h`, horas_sueno: (v) => `${v} h`, nivel_felicidad: (v) => `${v} de 10`,
+  };
+  function actualizarRangos() {
+    for (const [id, f] of Object.entries(TEXTO_RANGO)) form.querySelector(`output[for="${id}"]`).textContent = f(form.elements[id].value);
+  }
+
+  function leerFormulario() {
+    const num = (id) => (form.elements[id].value === "" ? NaN : Number(form.elements[id].value));
+    const si = (id) => (form.elements[id].checked ? 1 : 0);
+    const horas = num("horas_trabajo_sem");
+    return {
+      edad: num("edad"), sexo: form.elements.sexo.value, lugar_procedencia: form.elements.lugar_procedencia.value,
+      facultad: form.elements.facultad.value, nivel_socioeconomico: form.elements.nivel_socioeconomico.value,
+      primera_generacion: si("primera_generacion"), financiamiento: form.elements.financiamiento.value, vive_con: form.elements.vive_con.value,
+      num_convivientes: num("num_convivientes"), tiene_pareja: si("tiene_pareja"), tiene_hijos: si("tiene_hijos"),
+      // la situación laboral se deduce de las horas, igual que la corrección de la sección 4.1
+      situacion_laboral: horas === 0 ? "No trabaja" : horas < 30 ? "Medio tiempo" : "Tiempo completo",
+      horas_trabajo_sem: horas, transporte_propio: si("transporte_propio"), tiempo_traslado_min: num("tiempo_traslado_min"),
+      acceso_internet: si("acceso_internet"), promedio_secundaria: num("promedio_secundaria"), nota_admision: num("nota_admision"),
+      convencimiento_carrera: num("convencimiento_carrera"), horas_estudio_sem: num("horas_estudio_sem"), horas_sueno: num("horas_sueno"),
+      nivel_felicidad: num("nivel_felicidad"),
+      asistencia_4sem_pct: asistencia(num("sesiones")),
+    };
+  }
+  // Porcentaje con un decimal y empates al par, como np.round en el notebook (13 de 16 = 81.2 %)
+  function asistencia(sesiones) {
+    const x = (1000 * sesiones) / SESIONES, piso = Math.floor(x);
+    return (x - piso === 0.5 ? (piso % 2 === 0 ? piso : piso + 1) : Math.round(x)) / 10;
+  }
+
+  function cargarEjemplo(clave) {
+    EJEMPLOS[clave].forEach((v, i) => {
+      const id = CAMPOS_EJEMPLO[i];
+      if (id === "sexo") form.querySelector(`input[name="sexo"][value="${v}"]`).checked = true;
+      else if (typeof v === "boolean") form.elements[id].checked = v;
+      else form.elements[id].value = v;
+    });
+    actualizarRangos(); evaluar();
+    // En pantallas angostas el resultado queda debajo del formulario: se lleva la vista hasta él
+    if (window.matchMedia("(max-width: 899px)").matches) $("#resultado").scrollIntoView({ behavior: "smooth", block: "start" });
+  }
+
+  // ------------------------------------------------------------ resultado de un estudiante
+  function valorLegible(variable, v) {
+    if (v === null || (typeof v === "number" && Number.isNaN(v))) return "sin dato";
+    if (["primera_generacion", "tiene_pareja", "tiene_hijos", "transporte_propio", "acceso_internet"].includes(variable)) return v === 1 ? "sí" : "no";
+    const formatos = { asistencia_4sem_pct: (x) => `${P.f0(x)} %`, tiempo_traslado_min: (x) => `${P.f0(x)} min`, horas_trabajo_sem: (x) => `${P.f0(x)} h`,
+      horas_estudio_sem: (x) => `${P.f0(x)} h`, horas_sueno: (x) => `${x} h`, edad: (x) => `${P.f0(x)} años`,
+      convencimiento_carrera: (x) => `${P.f0(x)} de 5`, nivel_felicidad: (x) => `${P.f0(x)} de 10`,
+      promedio_secundaria: (x) => x.toFixed(1), nota_admision: (x) => x.toFixed(1), num_convivientes: (x) => P.f0(x) };
+    return formatos[variable] ? formatos[variable](v) : String(v);
+  }
+
+  function htmlFactores(r) {
+    const c = Object.entries(r.contribuciones).filter(([, v]) => Math.abs(v) >= 0.05);
+    if (!c.length) return '<p class="nota">Ninguna respuesta se aleja lo suficiente del estudiante promedio.</p>';
+    const riesgo = c.filter(([, v]) => v < 0).sort((a, b) => a[1] - b[1]).slice(0, 5);
+    const protege = c.filter(([, v]) => v > 0).sort((a, b) => b[1] - a[1]).slice(0, 5);
+    const escala = Math.max(0.5, ...c.map(([, v]) => Math.abs(v)));
+    const lista = (filas, clase) => (filas.length ? filas.map(([n, v]) =>
+      `<div class="factor"><div>${esc(NOMBRES[n])}: <strong>${esc(valorLegible(n, r.d[n]))}</strong></div>` +
+      `<div class="pista"><div class="${clase}" style="width:${(100 * Math.abs(v) / escala).toFixed(0)}%"></div></div>` +
+      `<div class="valor">${v > 0 ? "+" : "−"}${Math.abs(v).toFixed(2)}</div></div>`).join("") : '<p class="nota">Ninguna.</p>');
+    return `<h3>Aumentan el riesgo</h3>${lista(riesgo, "neg")}<h3>Lo protegen</h3>${lista(protege, "pos")}` +
+      '<p class="nota">Puntos de nota que cada respuesta resta o suma frente a un ingresante promedio (valores SHAP del modelo lineal, como en la sección 8.3 del informe).</p>';
+  }
+
+  function evaluar() {
+    let r;
+    try { r = sistema.estudiante(leerFormulario()); }
+    catch (e) { $("#resultado").innerHTML = `<div class="error">${esc(e.message)}</div>`; return; }
+    const f = r.ficha, total = M.prob_referencia.length;
+    const [titulo, subtitulo, clase] = VEREDICTO[f.nivel];
+    const dentro = Math.max(1, Math.round((100 * f.puesto) / total));
+    const necesidades = f.necesidades.length
+      ? `<p><strong>Necesidades detectadas</strong></p><ul>${f.necesidades.map((n) => `<li><strong>${esc(n)}:</strong> ${esc(P.detalle(n, r.d).join(", "))}</li>`).join("")}</ul>`
+      : "<p><strong>Necesidades detectadas:</strong> ninguna.</p>";
+    const servicios = f.servicios.length ? `<p><strong>${esc(f.modo)}</strong></p><ul>${f.servicios.map((s) => `<li>${esc(s)}</li>`).join("")}</ul>` : "";
+    const verificar = f.sin_dato.length ? `<p><strong>Verificar en la entrevista (faltan datos):</strong> ${esc(f.sin_dato.join(", "))}.</p>` : "";
+    $("#resultado").innerHTML = `
+      <div class="panel tarjeta nivel-${clase}">
+        <div class="veredicto">${titulo}</div>
+        <div class="subtitulo">${subtitulo} · nivel ${f.nivel} de 3</div>
+        <div class="barra" role="img" aria-label="Probabilidad de desaprobar: ${P.f0(100 * r.prob)} %"><div style="width:${(100 * r.prob).toFixed(1)}%"></div></div>
+        <div class="cifras">
+          <div><span class="num">${P.f0(100 * r.prob)} %</span><span class="etq">probabilidad de desaprobar el primer ciclo</span></div>
+          <div><span class="num">${f.puesto} de ${total}</span><span class="etq">puesto en la cola de prioridad (dentro del ${dentro} % con más riesgo)</span></div>
+          <div><span class="num">${r.pred.toFixed(1)}</span><span class="etq">promedio estimado (8 de cada 10 casos entre ${r.intervalo[0].toFixed(1)} y ${r.intervalo[1].toFixed(1)})</span></div>
+        </div>
+        <div class="accion">${esc(P.ACCION[f.nivel])}.</div>
+        ${f.bandera_cuidado ? '<div class="cuidado">Bandera de cuidado: felicidad de 3 o menos. Se deriva a psicopedagogía aunque el riesgo académico sea bajo.</div>' : ""}
+      </div>
+      <div class="panel ficha">
+        <h2>Ficha para el tutor</h2>
+        ${necesidades}${servicios}${verificar}
+        <p class="nota">La decisión final corresponde al equipo de tutoría o bienestar. El puesto se calcula frente a los ${total} ingresantes de la cohorte de desarrollo.</p>
+      </div>
+      <div class="panel"><h2>¿Por qué este resultado?</h2>${htmlFactores(r)}</div>`;
+  }
+
+  form.addEventListener("input", () => { actualizarRangos(); evaluar(); });
+  form.addEventListener("change", evaluar);
+  form.addEventListener("submit", (e) => e.preventDefault());
+  document.querySelectorAll("[data-ejemplo]").forEach((b) => b.addEventListener("click", () => cargarEjemplo(b.dataset.ejemplo)));
+
+  // ------------------------------------------------------------ cohorte
+  let csvResultados = "";
+  const avisoCohorte = (html) => { $("#resumen-cohorte").innerHTML = html; $("#contenedor-tabla").hidden = true; };
+
+  function procesarCohorte(texto, nombre) {
+    $("#nombre-archivo").textContent = nombre;
+    const { columnas, filas } = P.leerCSV(texto);
+    const faltan = P.VARIABLES.filter((c) => !columnas.includes(c));
+    if (faltan.length) return avisoCohorte(`<div class="error">Faltan estas columnas: ${esc(faltan.join(", "))}. Descarga la plantilla para ver el formato.</div>`);
+    if (!filas.length) return avisoCohorte('<div class="error">El archivo no tiene estudiantes.</div>');
+    let res;
+    try { res = sistema.cohorte(filas); } catch (e) { return avisoCohorte(`<div class="error">${esc(e.message)}</div>`); }
+    const tabla = res.map((r, i) => ({ puesto: r.ficha.puesto, id: filas[i].id ?? String(i + 1), riesgo: (Math.round(1000 * r.prob) / 10).toFixed(1),
+      nivel: r.ficha.nivel, tutoria: VEREDICTO[r.ficha.nivel][0], servicios: r.ficha.servicios.join(", "), cuidado: r.ficha.bandera_cuidado ? "Sí" : "" }))
+      .sort((a, b) => a.puesto - b.puesto);
+    const conteo = [3, 2, 1, 0].map((k) => tabla.filter((t) => t.nivel === k).length);
+    let resumen = `<p><strong>${tabla.length} estudiantes.</strong> Nivel 3 (prioridad alta): ${conteo[0]} · Nivel 2 (prioridad media): ${conteo[1]} ·
+      Nivel 1 (vigilancia): ${conteo[2]} · Nivel 0: ${conteo[3]}.</p>
+      <p class="nota">Los niveles reparten los cupos de tutoría en la cohorte que subiste: 10 % de prioridad alta, 10 % de prioridad media y 20 % de vigilancia.
+      «Riesgo» es la probabilidad de desaprobar el ciclo; «Cuidado» marca la bandera de bienestar (felicidad de 3 o menos).</p>`;
+    if (tabla.length < 10) resumen += '<div class="error">Con menos de 10 estudiantes los niveles por cupos no son representativos; para un caso suelto usa la pestaña «Un estudiante».</div>';
+    $("#resumen-cohorte").innerHTML = resumen;
+    $("#filas").innerHTML = tabla.map((t) => `<tr><td class="n">${t.puesto}</td><td>${esc(t.id)}</td><td class="n">${t.riesgo} %</td>
+      <td><span class="etiqueta-nivel n${t.nivel}">${t.nivel}</span></td><td>${esc(t.tutoria)}</td><td>${esc(t.servicios)}</td><td>${t.cuidado}</td></tr>`).join("");
+    const celda = (v) => (/[",;\n]/.test(String(v)) ? `"${String(v).replace(/"/g, '""')}"` : String(v));
+    csvResultados = "﻿" + [["Puesto", "ID", "Riesgo (%)", "Nivel", "¿Tutoría?", "Derivar o informar", "Cuidado"].join(","),
+      ...tabla.map((t) => [t.puesto, t.id, t.riesgo, t.nivel, t.tutoria, t.servicios, t.cuidado].map(celda).join(","))].join("\r\n");
+    $("#contenedor-tabla").hidden = false;
+  }
+
+  $("#archivo").addEventListener("change", (e) => {
+    const archivo = e.target.files[0];
+    if (archivo) archivo.text().then((t) => procesarCohorte(t, archivo.name));
+  });
+  $("#usar-ejemplo").addEventListener("click", async () => {
+    try {
+      const resp = await fetch("despliegue/cohorte_eval_cruda.csv");
+      if (!resp.ok) throw new Error(resp.status);
+      procesarCohorte(await resp.text(), "cohorte_eval_cruda.csv (ejemplo)");
+    } catch (e) {
+      avisoCohorte('<div class="error">No se pudo cargar la cohorte de ejemplo. Si abriste esta página como archivo local, súbela con el botón de archivo: está en <code>despliegue/cohorte_eval_cruda.csv</code>.</div>');
+    }
+  });
+  $("#descargar").addEventListener("click", () => {
+    const url = URL.createObjectURL(new Blob([csvResultados], { type: "text/csv;charset=utf-8" }));
+    const a = Object.assign(document.createElement("a"), { href: url, download: "priorizacion_cohorte.csv" });
+    document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(url), 1000);
+  });
+
+  // ------------------------------------------------------------ cómo funciona
+  const partes = { 3: "10 % con mayor riesgo", 2: "siguiente 10 %", 1: "siguiente 20 %", 0: "resto" };
+  $("#tabla-niveles tbody").innerHTML = [3, 2, 1, 0].map((k) => `<tr><td><span class="etiqueta-nivel n${k}">${k}</span></td><td>${partes[k]}</td><td>${esc(P.ACCION[k])}</td></tr>`).join("");
+  $("#version-modelo").textContent = `Versión del modelo: ${M.version} · entrenado el ${M.fecha_entrenamiento} con scikit-learn ${M.version_sklearn}.`;
+
+  actualizarRangos();
+  evaluar();
+})();
+</script>
+</body>
+</html>
